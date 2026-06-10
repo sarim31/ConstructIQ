@@ -32,6 +32,11 @@ def search_sheets(db: Session, query: str, project_id: int | None = None, limit:
             LIMIT :lim
         """
         rows = db.execute(text(sql), {"q": fts, "pid": project_id, "lim": limit}).all()
+        if not rows and " " in fts:
+            # Natural-language queries (e.g. "what is the fire rating of door
+            # 101A") rarely match every term; retry as OR and let bm25 rank.
+            loose = " OR ".join(fts.split())
+            rows = db.execute(text(sql), {"q": loose, "pid": project_id, "lim": limit}).all()
         sheets = {s.id: s for s in db.query(Sheet).filter(Sheet.id.in_([r.id for r in rows]))}
         return [(sheets[r.id], r.snip) for r in rows if r.id in sheets]
 
